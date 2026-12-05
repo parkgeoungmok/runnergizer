@@ -127,6 +127,13 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun requestExerciseRoute(workoutId: String) {
+        activity.runOnUiThread {
+            activity.requestExerciseRoute(workoutId)
+        }
+    }
+
+    @JavascriptInterface
     fun openWorkoutFilePicker() {
         activity.runOnUiThread {
             activity.launchWorkoutFilePicker()

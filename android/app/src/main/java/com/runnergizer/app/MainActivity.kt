@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.lifecycle.lifecycleScope
@@ -81,6 +82,43 @@ class MainActivity : AppCompatActivity() {
                 put("error", "헬스 커넥트 운동 기록 읽기 권한을 허용해 주셔야 삼성헬스 기록을 바로 불러올 수 있어요.")
             }.toString()
             dispatchJsCallback("window.onRunnergizerNativeSync", errPayload)
+        }
+    }
+
+    // 헬스 커넥트 운동 경로(GPS) 동의 요청 런처: 운동 1건마다 사용자 동의 후 경로를 받는다
+    private var pendingRouteWorkoutId: String? = null
+    private val exerciseRouteLauncher = registerForActivityResult(
+        ExerciseRouteRequestContract()
+    ) { route ->
+        val wid = pendingRouteWorkoutId ?: ""
+        pendingRouteWorkoutId = null
+        val payload = JSONObject().apply {
+            put("workoutId", wid)
+            if (route != null && route.route.size >= 2) {
+                put("ok", true)
+                put("gpsTrack", healthHelper.routeToTrackJson(route))
+            } else {
+                put("ok", false)
+                put("error", "경로를 받지 못했어요. 동의를 거부했거나 이 운동에는 GPS 경로가 없어요.")
+            }
+        }.toString()
+        dispatchJsCallback("window.onRunnergizerNativeRoute", payload)
+    }
+
+    fun requestExerciseRoute(workoutId: String) {
+        val sessionId = workoutId.removePrefix("hc_")
+        if (sessionId.isBlank()) return
+        pendingRouteWorkoutId = workoutId
+        try {
+            exerciseRouteLauncher.launch(sessionId)
+        } catch (e: Exception) {
+            pendingRouteWorkoutId = null
+            val payload = JSONObject().apply {
+                put("workoutId", workoutId)
+                put("ok", false)
+                put("error", "이 기기의 헬스 커넥트에서는 경로 요청을 지원하지 않아요: ${e.message}")
+            }.toString()
+            dispatchJsCallback("window.onRunnergizerNativeRoute", payload)
         }
     }
 

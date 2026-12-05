@@ -3447,6 +3447,12 @@
               📂 GPX 불러오기
               <input id="rg-sns-reel-gpx" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;" />
             </label>
+            ${
+              w.gpsSource === 'sample' && String(w.id || '').indexOf('hc_') === 0 &&
+              window.RunnergizerNative && typeof window.RunnergizerNative.requestExerciseRoute === 'function'
+                ? `<button type="button" id="rg-sns-reel-hcroute" class="rg-sns-mini-btn" data-wid="${escapeHtml(w.id)}">🛰️ 실제 경로 불러오기</button>`
+                : ''
+            }
             <button type="button" id="rg-sns-reel-geo" class="rg-sns-mini-btn">${ui.geoLoading ? '📍 확인 중…' : '📍 내 위치'}</button>
             ${
               ui.customTrack
@@ -3831,6 +3837,19 @@
       const snapBtn = slot.querySelector('#rg-sns-reel-snap');
       if (snapBtn) {
         snapBtn.addEventListener('click', () => exportReelSnapshotPng());
+      }
+
+      const hcRouteBtn = slot.querySelector('#rg-sns-reel-hcroute');
+      if (hcRouteBtn) {
+        hcRouteBtn.addEventListener('click', () => {
+          ui.customTrack = null;
+          toast('헬스 커넥트 창에서 경로 공유를 허용해 주세요.');
+          try {
+            window.RunnergizerNative.requestExerciseRoute(hcRouteBtn.getAttribute('data-wid'));
+          } catch (e) {
+            toast('경로 요청에 실패했어요.');
+          }
+        });
       }
 
       const geoBtn = slot.querySelector('#rg-sns-reel-geo');

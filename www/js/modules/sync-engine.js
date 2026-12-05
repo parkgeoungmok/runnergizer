@@ -478,7 +478,8 @@
       memo: raw.memo || '',
       splits,
       gpsTrack,
-      route: gpsTrack.map((p) => [p.lat, p.lng])
+      route: gpsTrack.map((p) => [p.lat, p.lng]),
+      routeStatus: gpsTrack.length >= 2 ? 'ok' : (raw.routeStatus || 'none')
     };
   }
 
@@ -542,6 +543,12 @@
           const next = normalizeWorkout(raw);
           if (prev.shoeId) next.shoeId = prev.shoeId;
           if (prev.memo) next.memo = prev.memo;
+          // 동의 받아 불러온 실제 경로는 재동기화해도 유지
+          if ((!next.gpsTrack || next.gpsTrack.length < 2) && Array.isArray(prev.gpsTrack) && prev.gpsTrack.length >= 2) {
+            next.gpsTrack = prev.gpsTrack;
+            next.route = prev.route;
+            next.routeStatus = 'ok';
+          }
           RG.state.workouts[idx] = next;
           updated += 1;
         }
@@ -1137,6 +1144,28 @@ ${trkptsXml}
     } catch (_) {
       render();
     }
+  };
+
+  // 헬스 커넥트 운동 경로(GPS) 동의 결과
+  window.onRunnergizerNativeRoute = function (payloadJson) {
+    const RG = getRG();
+    try {
+      const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      if (!data || !data.ok || !Array.isArray(data.gpsTrack) || data.gpsTrack.length < 2) {
+        if (RG && RG.toast) RG.toast((data && data.error) || '경로를 받지 못했어요.');
+        return;
+      }
+      const list = (RG && RG.state && Array.isArray(RG.state.workouts)) ? RG.state.workouts : [];
+      const idx = list.findIndex((w) => w && w.id === data.workoutId);
+      if (idx < 0) return;
+      const prev = list[idx];
+      const next = normalizeWorkout(Object.assign({}, prev, { gpsTrack: data.gpsTrack }));
+      if (prev.shoeId) next.shoeId = prev.shoeId;
+      list[idx] = next;
+      if (typeof RG.save === 'function') RG.save(true);
+      if (typeof RG.renderAll === 'function') RG.renderAll();
+      if (RG.toast) RG.toast(`🛰️ 실제 GPS 경로 ${data.gpsTrack.length}개 지점을 불러왔어요!`);
+    } catch (_) {}
   };
 
   window.onRunnergizerNativeFileLoaded = function (fileName, content) {

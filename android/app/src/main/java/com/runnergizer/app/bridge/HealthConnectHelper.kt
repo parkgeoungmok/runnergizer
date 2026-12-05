@@ -9,6 +9,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseRoute
+import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
@@ -67,6 +69,7 @@ class HealthConnectHelper(private val context: Context) {
 
         /** GPS 경로 포함 전체 요청 권한 */
         val ALL_PERMISSIONS: Set<String> = CORE_PERMISSIONS + setOf(
+            HealthPermission.getReadPermission(SpeedRecord::class),
             PERMISSION_READ_EXERCISE_ROUTES
         )
 
@@ -405,10 +408,51 @@ class HealthConnectHelper(private val context: Context) {
             0.0
         }
 
+        // 5-1. 시간대별 누적 거리 (GPS 경로가 없어도 1km 구간 페이스를 계산하기 위함)
+        val distTimeline = mutableListOf<Pair<Long, Double>>()
+        try {
+            var cum = 0.0
+            val recs = client.readRecords(ReadRecordsRequest(DistanceRecord::class, range, dataOriginFilter = origins))
+                .records.sortedBy { it.startTime }
+            for (r in recs) {
+                val t0 = Duration.between(session.startTime, r.startTime).seconds.coerceAtLeast(0L)
+                val t1 = Duration.between(session.startTime, r.endTime).seconds.coerceAtLeast(t0)
+                if (distTimeline.isEmpty() || distTimeline.last().first < t0) distTimeline.add(t0 to cum)
+                cum += r.distance.inMeters
+                distTimeline.add(t1 to cum)
+            }
+        } catch (_: Exception) {
+        }
+        val speedTimeline = mutableListOf<Pair<Long, Double>>()
+        try {
+            val samples = client.readRecords(ReadRecordsRequest(SpeedRecord::class, range, dataOriginFilter = origins))
+                .records.flatMap { it.samples }
+                .sortedBy { it.time }
+            var cum = 0.0
+            var prevT: Long? = null
+            var prevV = 0.0
+            for (smp in samples) {
+                val t = Duration.between(session.startTime, smp.time).seconds.coerceAtLeast(0L)
+                val v = smp.speed.inMetersPerSecond
+                if (prevT != null) {
+                    val dt = (t - prevT).coerceIn(0L, 30L)
+                    cum += (prevV + v) / 2.0 * dt
+                } else {
+                    speedTimeline.add(t to 0.0)
+                }
+                speedTimeline.add(t to cum)
+                prevT = t
+                prevV = v
+            }
+        } catch (_: Exception) {
+        }
+        val timeline = if (speedTimeline.size > distTimeline.size) speedTimeline else distTimeline
+
         // 6. GPS 경로 (ExerciseRouteResult.Data) -> gpsTrack([{lat,lng,ele,t,hr}]) + route([[lat,lng]]) 동시 생성
         val gpsTrack = JSONArray()
         val routeArray = JSONArray()
         val routePts = mutableListOf<RoutePoint>()
+        var routeStatus = "none"
         when (val routeResult = session.exerciseRouteResult) {
             is ExerciseRouteResult.Data -> {
                 val rawLocations = routeResult.exerciseRoute.route
@@ -432,6 +476,7 @@ class HealthConnectHelper(private val context: Context) {
                     lastAlt = alt
                     routePts.add(RoutePoint(loc.latitude, loc.longitude, alt, tSec))
                 }
+                routeStatus = if (rawLocations.size >= 2) "ok" else "none"
                 if (elevationGain < 1.0 && routeEleGain > 0.0) {
                     elevationGain = routeEleGain
                 }
@@ -455,8 +500,11 @@ class HealthConnectHelper(private val context: Context) {
                     routeArray.put(JSONArray().put(ptLat).put(ptLng))
                 }
             }
-            is ExerciseRouteResult.ConsentRequired,
+            is ExerciseRouteResult.ConsentRequired -> {
+                routeStatus = "consent"
+            }
             is ExerciseRouteResult.NoData -> {
+                routeStatus = "none"
                 // 실내 트레드밀이거나 경로 미동의 상태 -> gpsTrack 빈 배열 (웹에서 안전 처리)
             }
             else -> {
@@ -480,7 +528,7 @@ class HealthConnectHelper(private val context: Context) {
         val finalCalories = if (kcal > 10.0) kcal.roundToInt() else (finalDistKm * 66.0).roundToInt()
 
         // 7. 1km 스플릿 산출
-        val splits = computeSplits(routePts, hrSamples, session.startTime, finalDistKm, avgPaceSec, avgHr)
+        val splits = computeSplits(routePts, timeline, hrSamples, session.startTime, finalDistKm, avgPaceSec, avgHr)
 
         // 8. 원본 앱 식별
         val originPkg = session.metadata.dataOrigin.packageName
@@ -519,11 +567,13 @@ class HealthConnectHelper(private val context: Context) {
             put("splits", splits)
             put("gpsTrack", gpsTrack)
             put("route", routeArray)
+            put("routeStatus", routeStatus)
         }
     }
 
     private fun computeSplits(
         pts: List<RoutePoint>,
+        timeline: List<Pair<Long, Double>>,
         hrSamples: List<HeartRateRecord.Sample>,
         sessionStart: Instant,
         totalDistKm: Double,
@@ -554,6 +604,38 @@ class HealthConnectHelper(private val context: Context) {
                     splitStartIdx = i
                     nextKm++
                 }
+            }
+        }
+        // GPS가 없으면 시간대별 누적 거리로 1km 통과 시각을 보간해 구간 페이스·심박 계산
+        if (arr.length() == 0 && timeline.size >= 3 && timeline.last().second > 900.0) {
+            val scale = if (totalDistKm > 0.1) (totalDistKm * 1000.0) / timeline.last().second else 1.0
+            var prevCrossT = 0.0
+            var idx = 1
+            val fullKms = (timeline.last().second * scale / 1000.0).toInt().coerceIn(0, 60)
+            for (km in 1..fullKms) {
+                val target = km * 1000.0
+                while (idx < timeline.size && timeline[idx].second * scale < target) idx++
+                if (idx >= timeline.size) break
+                val (ta, da) = timeline[idx - 1]
+                val (tb, db) = timeline[idx]
+                val dA = da * scale
+                val dB = db * scale
+                val crossT = if (dB - dA > 0.001) ta + (tb - ta) * ((target - dA) / (dB - dA)) else tb.toDouble()
+                val pace = (crossT - prevCrossT).roundToInt().coerceIn(150, 1200)
+                val fromI = sessionStart.plusSeconds(prevCrossT.toLong())
+                val toI = sessionStart.plusSeconds(crossT.toLong())
+                val inSplit = hrSamples.filter { !it.time.isBefore(fromI) && !it.time.isAfter(toI) }
+                val hr = if (inSplit.isNotEmpty()) inSplit.map { it.beatsPerMinute }.average().roundToInt()
+                    else nearestHr(hrSamples, sessionStart.plusSeconds(((prevCrossT + crossT) / 2.0).toLong()), avgHr)
+                arr.put(
+                    JSONObject().apply {
+                        put("km", km)
+                        put("paceSec", pace)
+                        put("hr", hr)
+                        put("eleDiff", 0)
+                    }
+                )
+                prevCrossT = crossT
             }
         }
         if (arr.length() == 0) {
@@ -594,6 +676,28 @@ class HealthConnectHelper(private val context: Context) {
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2) * sin(dLon / 2)
         return r * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+    }
+
+    /** 동의 후 받은 운동 경로를 웹앱 gpsTrack 형식으로 변환 */
+    fun routeToTrackJson(route: ExerciseRoute): JSONArray {
+        val locs = route.route.sortedBy { it.time }
+        val arr = JSONArray()
+        if (locs.isEmpty()) return arr
+        val t0 = locs.first().time
+        val step = if (locs.size > 220) (locs.size - 1).toDouble() / 219.0 else 1.0
+        val count = if (locs.size > 220) 220 else locs.size
+        for (i in 0 until count) {
+            val loc = locs[(i * step).roundToInt().coerceIn(0, locs.lastIndex)]
+            arr.put(
+                JSONObject().apply {
+                    put("lat", (loc.latitude * 1_000_000.0).roundToInt() / 1_000_000.0)
+                    put("lng", (loc.longitude * 1_000_000.0).roundToInt() / 1_000_000.0)
+                    put("ele", ((loc.altitude?.inMeters ?: 20.0) * 10.0).roundToInt() / 10.0)
+                    put("t", Duration.between(t0, loc.time).seconds.toInt())
+                }
+            )
+        }
+        return arr
     }
 
     private fun errorJson(msg: String): String {
