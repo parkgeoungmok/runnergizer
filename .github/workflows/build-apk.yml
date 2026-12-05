@@ -1,0 +1,124 @@
+name: Build Android APK (RUNNERGIZER)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Assemble Runnergizer APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Ensure Android SDK 35 & accept licenses
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Sync Web Assets & Inject Automatic OTA Manifest URL
+        run: |
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets/www
+          cp -r www/. android/app/src/main/assets/www/
+          ls -la android/app/src/main/assets/www
+
+          OWNER_LOWER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          OTA_URL="https://${OWNER_LOWER}.github.io/${REPO_NAME}/ota-manifest.json"
+          WWW_HASH=$(cd www && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')
+
+          echo "RG_OTA_MANIFEST_URL=${OTA_URL}" >> "$GITHUB_ENV"
+          echo "RG_WWW_HASH=${WWW_HASH}" >> "$GITHUB_ENV"
+          echo "Injected Automatic OTA Manifest URL: ${OTA_URL}"
+
+      - name: Prepare Fixed Release Keystore (Optional)
+        id: keystore
+        env:
+          RUNNERGIZER_KEYSTORE_BASE64: ${{ secrets.RUNNERGIZER_KEYSTORE_BASE64 }}
+          RG_KEYSTORE_BASE64_LEGACY: ${{ secrets.RG_KEYSTORE_BASE64 }}
+        run: |
+          KS_B64="${RUNNERGIZER_KEYSTORE_BASE64:-$RG_KEYSTORE_BASE64_LEGACY}"
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > "${RUNNER_TEMP}/runnergizer-release.keystore"
+            echo "RG_KEYSTORE_PATH=${RUNNER_TEMP}/runnergizer-release.keystore" >> "$GITHUB_ENV"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Fixed release keystore ready -> building signed Release APK."
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "No fixed keystore secret found -> building Debug APK fallback."
+          fi
+
+      - name: Build Signed Release APK
+        if: steps.keystore.outputs.has_keystore == 'true'
+        working-directory: android
+        env:
+          RG_KEYSTORE_PASS: ${{ secrets.RUNNERGIZER_KEYSTORE_PASSWORD || secrets.RG_KEYSTORE_PASSWORD }}
+          RG_KEY_ALIAS: ${{ secrets.RUNNERGIZER_KEY_ALIAS || secrets.RG_KEY_ALIAS }}
+          RG_KEY_PASS: ${{ secrets.RUNNERGIZER_KEY_PASSWORD || secrets.RG_KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Build Debug APK (Fallback when keystore secret is not yet configured)
+        if: steps.keystore.outputs.has_keystore != 'true'
+        working-directory: android
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --stacktrace 2>&1 | tee /tmp/gradle_debug.log; then
+            grep -E "(^e: |FAILURE:|What went wrong:|Caused by:|Execution failed|Unresolved reference|incompatible version)" /tmp/gradle_debug.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+
+      - name: Prepare Final APK & Verify Certificate
+        id: pkg
+        run: |
+          if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ]; then
+            SRC="android/app/build/outputs/apk/release/app-release.apk"
+            OUT="android/app/build/outputs/apk/release/Runnergizer-release.apk"
+            NAME="Runnergizer-release-apk"
+          else
+            SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+            OUT="android/app/build/outputs/apk/debug/Runnergizer-debug.apk"
+            NAME="Runnergizer-debug-apk"
+          fi
+          cp "$SRC" "$OUT"
+          ls -lh "$OUT"
+          keytool -printcert -jarfile "$OUT" | head -n 12
+          echo "apk_path=$OUT" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Write Beginner Update & Signing Summary
+        run: |
+          {
+            echo "## 🏃 러너자이져 APK 빌드 완료 (versionCode: $((210 + GITHUB_RUN_NUMBER)))"
+            echo "- ⚡ **자동 OTA 연결 주소:** \`${RG_OTA_MANIFEST_URL}\` (앱 설치 시 자동 연결!)"
+            if [ "${{ steps.keystore.outputs.has_keystore }}" = "true" ]; then
+              echo "- ✅ **정식 고정 서명 Release APK** (\`Runnergizer-release.apk\`) 빌드 완료!"
+            else
+              echo "- ℹ️ 현재는 임시 서명 **Debug APK** (\`Runnergizer-debug.apk\`)로 빌드되었습니다."
+              echo "- **지웠다 깔지 않고 평생 덮어쓰기 업데이트**를 하려면 \`RUNNERGIZER_KEYSTORE_BASE64\`, \`RUNNERGIZER_KEYSTORE_PASSWORD\`, \`RUNNERGIZER_KEY_ALIAS\`, \`RUNNERGIZER_KEY_PASSWORD\` 시크릿을 1회 등록하세요."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Installable APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: ${{ steps.pkg.outputs.apk_path }}
+          retention-days: 30
