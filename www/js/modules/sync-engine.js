@@ -473,7 +473,7 @@
       elevationGain,
       elevation: elevationGain,
       calories,
-      weather: raw.weather || '맑음 14°C',
+      weather: (raw.weather && !/^맑음 14°C$/.test(raw.weather)) ? raw.weather : '',
       shoeId: raw.shoeId || null,
       memo: raw.memo || '',
       splits,

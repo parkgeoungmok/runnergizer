@@ -193,7 +193,9 @@
   function parseDateSafe(val) {
     if (val instanceof Date && !Number.isNaN(val.getTime())) return val;
     if (typeof val === 'string' && val.trim()) {
-      const normalized = val.trim().replace(/\./g, '-');
+      const v = val.trim();
+      // '2026.12.03' 같은 점 표기만 하이픈으로 (ISO의 '.000Z' 밀리초는 건드리지 않음)
+      const normalized = /^\d{4}\.\d{1,2}\.\d{1,2}/.test(v) ? v.replace(/\./g, '-') : v;
       const parsed = new Date(normalized.length === 10 ? normalized + 'T11:20:00' : normalized);
       if (!Number.isNaN(parsed.getTime())) return parsed;
     }
@@ -450,7 +452,7 @@
           elevationGain: Number.isFinite(elevationGain) ? Math.round(elevationGain) : 6,
           calories,
           location: w.location || w.place || w.city || 'Buk-gu, Daegu',
-          weather: w.weather || '대체로 맑음 11°C',
+          weather: (w.weather && w.weather !== '맑음 14°C') ? w.weather : '',
           shoeName: resolveShoeName(w),
           aiScore,
           splits,
