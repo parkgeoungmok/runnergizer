@@ -103,6 +103,36 @@
     return list;
   }
 
+  /* 예전 버전에 들어 있던 샘플(가짜) 기록·신발·프로필을 한 번만 정리 */
+  function purgeSampleData(st) {
+    if (!st || st.sampleCleanupV1) return;
+    var sampleWk = /^wk-sample-/;
+    if (Array.isArray(st.workouts)) {
+      st.workouts = st.workouts.filter(function (w) { return !(w && sampleWk.test(String(w.id || ''))); });
+    }
+    if (Array.isArray(st.shoes)) {
+      st.shoes = st.shoes.filter(function (sh) {
+        if (!sh || (sh.id !== 'shoe-asics-sb2' && sh.id !== 'shoe-nike-af3')) return true;
+        var hist = Array.isArray(sh.history) ? sh.history : [];
+        return hist.some(function (h) { return h && !sampleWk.test(String(h.workoutId || '')); });
+      });
+    }
+    var p = st.profile || {};
+    if (p.nickname === '러너자이져' && p.pb10k === '46:30' && p.pbHalf === '1:43:20' && p.pbFull === '3:52:00') {
+      p.nickname = '러너';
+      p.pb10k = '';
+      p.pbHalf = '';
+      p.pbFull = '';
+    }
+    if (st.syncConfig && st.syncConfig.connected) {
+      Object.keys(st.syncConfig.connected).forEach(function (k) { st.syncConfig.connected[k] = false; });
+    }
+    if (st.sync && st.sync.connected) {
+      Object.keys(st.sync.connected).forEach(function (k) { st.sync.connected[k] = false; });
+    }
+    st.sampleCleanupV1 = true;
+  }
+
   function createDefaultState() {
     var goalDate = '2027-02-28';
     var primaryGoal = {
@@ -154,15 +184,15 @@
 
     return {
       profile: {
-        nickname: '러너자이져',
-        weight: 72,
-        height: 176,
-        age: 34,
+        nickname: '러너',
+        weight: 70,
+        height: 175,
+        age: 30,
         gender: 'M',
-        pb10k: '46:30',
-        pbHalf: '1:43:20',
-        pbFull: '3:52:00',
-        weeklyGoalKm: 42,
+        pb10k: '',
+        pbHalf: '',
+        pbFull: '',
+        weeklyGoalKm: 30,
         runDaysPerWeek: 4
       },
       primaryGoal: primaryGoal,
@@ -179,114 +209,8 @@
           venue: '광화문광장'
         }
       ],
-      shoes: [
-        {
-          id: 'shoe-asics-sb2',
-          brand: '아식스',
-          model: '슈퍼블라스트 2',
-          category: '데일리',
-          currentMileage: 214.5,
-          maxMileage: 650,
-          defaultLife: 650,
-          isDefault: true,
-          addedAt: isoDateOffset(-75),
-          history: [
-            { workoutId: 'wk-sample-1', date: d0, km: 10.12, title: '신천 수변 네거티브 템포런' },
-            { workoutId: 'wk-sample-2', date: d3, km: 16.05, title: '여의도 한강 빌드업 16K' }
-          ]
-        },
-        {
-          id: 'shoe-nike-af3',
-          brand: '나이키',
-          model: '알파플라이 3',
-          category: '레이싱(카본)',
-          currentMileage: 68.2,
-          maxMileage: 350,
-          defaultLife: 350,
-          isDefault: false,
-          addedAt: isoDateOffset(-40),
-          history: [
-            { workoutId: 'wk-sample-3', date: d5, km: 6.24, title: '올림픽공원 스피드 6K' }
-          ]
-        }
-      ],
-      workouts: [
-        {
-          id: 'wk-sample-1',
-          title: '신천 수변 네거티브 템포런',
-          date: d0,
-          startTime: '06:42',
-          source: '삼성헬스',
-          location: '대구 신천 수변코스',
-          weather: '맑음 8°C',
-          distanceKm: 10.12,
-          distance: 10.12,
-          durationSec: 3097,
-          duration: 3097,
-          avgPaceSec: 306,
-          avgPace: '5:06',
-          avgHr: 158,
-          maxHr: 174,
-          cadence: 177,
-          elevationGain: 48,
-          elevation: 48,
-          calories: 698,
-          shoeId: 'shoe-asics-sb2',
-          memo: '후반 3km 깔끔하게 당긴 기분 좋은 아침 런!',
-          splits: buildSplits(w1Paces, w1Hrs, w1Eles),
-          gpsTrack: buildTrack(sincheonPts, 52, 42, 3097, 158, 306)
-        },
-        {
-          id: 'wk-sample-2',
-          title: '여의도 한강 빌드업 16K',
-          date: d3,
-          startTime: '07:15',
-          source: '가민',
-          location: '서울 여의도 한강공원',
-          weather: '구름 조금 10°C',
-          distanceKm: 16.05,
-          distance: 16.05,
-          durationSec: 5168,
-          duration: 5168,
-          avgPaceSec: 322,
-          avgPace: '5:22',
-          avgHr: 151,
-          maxHr: 169,
-          cadence: 174,
-          elevationGain: 62,
-          elevation: 62,
-          calories: 1118,
-          shoeId: 'shoe-asics-sb2',
-          memo: 'Zone 2~3 안정적으로 유지하며 지구력 체크.',
-          splits: buildSplits(w2Paces, w2Hrs, w2Eles),
-          gpsTrack: buildTrack(hangangPts, 60, 14, 5168, 151, 322)
-        },
-        {
-          id: 'wk-sample-3',
-          title: '올림픽공원 스피드 6K',
-          date: d5,
-          startTime: '19:30',
-          source: 'NRC',
-          location: '서울 올림픽공원',
-          weather: '선선 7°C',
-          distanceKm: 6.24,
-          distance: 6.24,
-          durationSec: 1797,
-          duration: 1797,
-          avgPaceSec: 288,
-          avgPace: '4:48',
-          avgHr: 166,
-          maxHr: 183,
-          cadence: 182,
-          elevationGain: 34,
-          elevation: 34,
-          calories: 446,
-          shoeId: 'shoe-nike-af3',
-          memo: '카본화 반발력 테스트! 케이던스 182 유지.',
-          splits: buildSplits(w3Paces, w3Hrs, w3Eles),
-          gpsTrack: buildTrack(olympicPts, 42, 26, 1797, 166, 288)
-        }
-      ],
+      shoes: [],
+      workouts: [],
       weeklyPlan: null,
       feed: [
         {
@@ -340,13 +264,13 @@
       ],
       syncConfig: {
         connected: {
-          samsung: true,
+          samsung: false,
           garmin: false,
           nrc: false,
           strava: false,
           apple: false
         },
-        lastSyncAt: new Date().toISOString()
+        lastSyncAt: null
       },
       activeTab: 'home',
       subTabs: {
@@ -409,9 +333,8 @@
           def.syncConfig.connected,
           (parsed.syncConfig && parsed.syncConfig.connected) || {}
         );
-        if (!Array.isArray(RG.state.workouts) || RG.state.workouts.length === 0) {
-          RG.state.workouts = def.workouts;
-        }
+        if (!Array.isArray(RG.state.workouts)) RG.state.workouts = [];
+        purgeSampleData(RG.state);
         if (!Array.isArray(RG.state.shoes)) RG.state.shoes = def.shoes;
         if (!Array.isArray(RG.state.goals) || RG.state.goals.length === 0) RG.state.goals = def.goals;
         if (!Array.isArray(RG.state.feed)) RG.state.feed = def.feed;
@@ -591,7 +514,7 @@
             '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-secondary">인트로 보기</button>' +
           '</div>' +
           '<div class="rg-field full" style="text-align:center;margin-top:4px;">' +
-            '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">초기 샘플 데이터로 되돌리기</button>' +
+            '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">🗑️ 모든 데이터 초기화</button>' +
           '</div>' +
         '</form>';
 
@@ -611,14 +534,15 @@
       var resetBtn = document.getElementById('rg-reset-all-btn');
       if (resetBtn) {
         resetBtn.addEventListener('click', function () {
-          if (window.confirm('저장된 기록과 설정을 초기 샘플 상태로 되돌릴까요?')) {
+          if (window.confirm('러닝 기록·신발·프로필·훈련플랜을 모두 지우고 처음 상태로 초기화할까요? (필요하면 먼저 기기연동 화면에서 💾 백업을 저장하세요)')) {
             localStorage.removeItem(STORAGE_KEY);
             RG.state = createDefaultState();
+            RG.state.sampleCleanupV1 = true;
             RG.state.hasEnteredApp = true;
             RG.save();
             RG.closeModal();
             RG.renderAll();
-            RG.toast('초기 상태로 되돌렸어요 ⚡');
+            RG.toast('모든 데이터를 초기화했어요. 프로필과 목표 대회를 새로 입력해 주세요 ⚡');
           }
         });
       }

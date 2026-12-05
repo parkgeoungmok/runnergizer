@@ -263,31 +263,41 @@ class HealthConnectHelper(private val context: Context) {
                 .sortedByDescending { it.endTime }
 
             if (runningSessions.isEmpty()) {
+                val otherCount = sessionResp.records.size
+                val msg = if (otherCount > 0) {
+                    "최근 ${daysBack}일 운동 기록 ${otherCount}건이 있지만 러닝 기록은 없어요. 삼성헬스에서 운동 종류가 '달리기'로 저장됐는지 확인해 주세요."
+                } else {
+                    "헬스 커넥트에 최근 ${daysBack}일 러닝 기록이 없어요. 헬스 커넥트 → 앱 권한 → 삼성 헬스에서 '운동' 쓰기를 허용하고, 삼성헬스 → 설정 → 헬스 커넥트에서 동기화를 켜 주세요."
+                }
                 return JSONObject().apply {
                     put("ok", false)
                     put("native", true)
                     put("empty", true)
-                    put(
-                        "error",
-                        "최근 ${daysBack}일간 삼성헬스(Health Connect)에 저장된 러닝 기록이 없습니다. 삼성헬스 앱 → 설정 → 헬스 커넥트 연동이 켜져 있는지 확인해 주세요."
-                    )
+                    put("error", msg)
                 }.toString()
             }
 
-            // 선택한 플랫폼(예: 삼성헬스)의 최신 기록 우선, 없으면 가장 최근 러닝 선택
-            val preferredPkg = PARTNER_PACKAGES[preferredPlatform]
-            val targetSession = runningSessions.firstOrNull {
-                preferredPkg != null && it.metadata.dataOrigin.packageName == preferredPkg
-            } ?: runningSessions.first()
-
-            val workoutJson = buildWorkoutJsonFromSession(client, targetSession, preferredPlatform)
+            // 최근 30일 러닝을 모두 변환 (최대 40건)
+            val workouts = JSONArray()
+            for (session in runningSessions.take(40)) {
+                try {
+                    workouts.put(buildWorkoutJsonFromSession(client, session, preferredPlatform))
+                } catch (_: Exception) {
+                    // 한 건이 실패해도 나머지는 계속 가져온다
+                }
+            }
 
             JSONObject().apply {
-                put("ok", true)
+                put("ok", workouts.length() > 0)
                 put("native", true)
                 put("realHealthConnect", true)
                 put("sessionCount", runningSessions.size)
-                put("workout", workoutJson)
+                put("workouts", workouts)
+                if (workouts.length() > 0) {
+                    put("workout", workouts.getJSONObject(0))
+                } else {
+                    put("error", "러닝 기록 ${runningSessions.size}건을 찾았지만 읽지 못했어요. 헬스 커넥트에서 러너자이져의 읽기 권한을 모두 허용해 주세요.")
+                }
             }.toString()
         } catch (e: SecurityException) {
             JSONObject().apply {

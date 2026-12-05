@@ -218,7 +218,7 @@
     if (!RG.state.sync || typeof RG.state.sync !== 'object') {
       RG.state.sync = {
         activePlatform: 'samsung',
-        connected: { samsung: true, garmin: false, nrc: false, strava: true, apple: false },
+        connected: { samsung: false, garmin: false, nrc: false, strava: false, apple: false },
         lastSyncAt: null,
         lastSource: null,
         demoIndex: 0
@@ -425,8 +425,8 @@
 
     let gpsTrack = Array.isArray(raw.gpsTrack) ? raw.gpsTrack : [];
     if (gpsTrack.length < 2) {
-      const fallbackCourse = DEMO_COURSES[demoCursor % DEMO_COURSES.length];
-      gpsTrack = interpolateWaypoints(fallbackCourse.waypoints, 64, durationSec);
+      // 실제 GPS 경로가 없으면(트레드밀·경로 미동의) 가짜 코스를 만들지 않는다
+      gpsTrack = [];
     } else {
       gpsTrack = downsampleTrack(gpsTrack, 220);
     }
@@ -515,6 +515,41 @@
     }
     render();
     return workout;
+  }
+
+  function setSyncResult(ok, text) {
+    const syncState = ensureSyncState();
+    if (syncState) syncState.lastResult = { ok: Boolean(ok), text: String(text || ''), at: new Date().toISOString() };
+    const RG = getRG();
+    if (RG && typeof RG.save === 'function') RG.save(true);
+  }
+
+  // 여러 건을 한 번에 반영 (이미 있는 기록은 건너뜀)
+  function commitSyncedWorkoutsBatch(rawList) {
+    const RG = getRG();
+    if (!RG || !RG.state) return 0;
+    const syncState = ensureSyncState();
+    const existing = new Set((RG.state.workouts || []).map((w) => w && w.id));
+    const fresh = [];
+    rawList.forEach((raw) => {
+      if (!raw || existing.has(raw.id)) return;
+      const w = normalizeWorkout(raw);
+      existing.add(w.id);
+      fresh.push(w);
+    });
+    if (!fresh.length) return 0;
+    const key = (w) => `${w.date || ''} ${w.startTime || ''}`;
+    RG.state.workouts = fresh.concat(RG.state.workouts || []).sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
+    const newest = fresh.slice().sort((a, b) => (key(a) < key(b) ? 1 : -1))[0];
+    if (syncState) {
+      syncState.lastSyncAt = new Date().toISOString();
+      syncState.lastSource = newest.sourceName;
+      if (syncState.connected && newest.source in syncState.connected) syncState.connected[newest.source] = true;
+    }
+    if (typeof RG.save === 'function') RG.save(true);
+    window.dispatchEvent(new CustomEvent('rg:workout-synced', { detail: { workout: newest, askShoe: fresh.length === 1 } }));
+    window.dispatchEvent(new CustomEvent('rg:state-changed', { detail: { source: MODULE_NAME, workout: newest } }));
+    return fresh.length;
   }
 
   // ------------------------------------------------------------------------
@@ -987,54 +1022,23 @@
         }, 12000);
         return;
       } catch (e) {
-        console.warn('[sync-engine] Native sync error, falling back:', e);
+        console.warn('[sync-engine] Native sync error:', e);
+        isSyncing = false;
+        setSyncResult(false, `연동 중 오류가 났어요: ${e && e.message ? e.message : e}`);
+        const RG0 = getRG();
+        if (RG0 && RG0.toast) RG0.toast('연동 중 오류가 났어요. 잠시 후 다시 시도해 주세요.');
+        render();
+        return;
       }
     }
 
-    // Web preview mode: realistic live sync simulation with real Korean GPS tracks + 1km splits
-    setTimeout(() => {
-      const course = DEMO_COURSES[demoCursor % DEMO_COURSES.length];
-      demoCursor = (demoCursor + 1) % DEMO_COURSES.length;
-      if (syncState) syncState.demoIndex = demoCursor;
-
-      const factor = 0.985 + Math.random() * 0.03;
-      const dist = Number((course.distance * factor).toFixed(2));
-      const dur = Math.round(course.durationSec * factor);
-      const now = formatToday();
-
-      const splits = course.splitPaces.map((pSec, i) => {
-        const adjusted = Math.round(pSec * (0.99 + Math.random() * 0.02));
-        return {
-          km: i + 1,
-          paceSec: adjusted,
-          pace: formatPace(adjusted),
-          hr: course.splitHrs[i] || course.avgHr,
-          eleDiff: i % 3 === 0 ? 7 : i % 2 === 0 ? 2 : -3
-        };
-      });
-
-      const workout = {
-        date: now.date,
-        time: now.time,
-        title: course.title,
-        location: course.location,
-        weather: course.weather,
-        source: targetPlatform,
-        sourceName: `${meta.name} (${meta.sub})`,
-        distance: dist,
-        durationSec: dur,
-        avgPaceSec: Math.round(dur / dist),
-        avgHr: course.avgHr,
-        maxHr: course.maxHr,
-        cadence: course.cadence,
-        elevationGain: course.elevationGain,
-        splits,
-        gpsTrack: interpolateWaypoints(course.waypoints, 76, dur)
-      };
-
-      isSyncing = false;
-      commitSyncedWorkout(workout, true);
-    }, 620);
+    // 웹(브라우저)에서는 실시간 연동이 불가 → 가짜 기록을 만들지 않고 파일 가져오기 안내
+    isSyncing = false;
+    fileDrawerOpen = true;
+    setSyncResult(false, '실시간 연동은 휴대폰 앱에서만 됩니다. 웹에서는 GPX·TCX·CSV 파일로 가져와 주세요.');
+    const RGw = getRG();
+    if (RGw && RGw.toast) RGw.toast('실시간 연동은 앱에서만 가능해요. 파일로 가져오기를 이용해 주세요.');
+    render();
   }
 
   function handleFileUpload(file) {
@@ -1092,21 +1096,24 @@ ${trkptsXml}
 
   window.onRunnergizerNativeSync = function (payloadJson) {
     isSyncing = false;
+    const RG = getRG();
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
-      if (data && data.ok && data.workout) {
-        const RG = getRG();
-        const exists = RG && RG.state && Array.isArray(RG.state.workouts) &&
-          RG.state.workouts.some((w) => w.id === data.workout.id);
-        if (!exists) {
-          commitSyncedWorkout(data.workout, true);
-        } else {
-          if (RG && RG.toast) RG.toast('이미 최신 삼성헬스(Health Connect) 기록이 반영되어 있어요 ✅');
-          render();
-        }
+      const list = data && Array.isArray(data.workouts) ? data.workouts : (data && data.workout ? [data.workout] : []);
+      if (data && data.ok && list.length) {
+        const added = commitSyncedWorkoutsBatch(list);
+        const msg = added > 0
+          ? `⚡ 최근 30일 러닝 ${list.length}건 중 새 기록 ${added}건을 가져왔어요!`
+          : `✅ 최근 30일 러닝 ${list.length}건이 이미 모두 반영되어 있어요.`;
+        setSyncResult(true, msg);
+        if (RG && RG.toast) RG.toast(msg);
+        if (RG && typeof RG.renderAll === 'function') RG.renderAll();
+        render();
       } else if (data && data.error) {
-        const RG = getRG();
+        setSyncResult(false, data.error);
         if (RG && RG.toast) RG.toast(data.error);
+        render();
+      } else {
         render();
       }
     } catch (_) {
@@ -1414,6 +1421,12 @@ ${trkptsXml}
         border-color: #FC4C02;
         color: #FFFFFF;
       }
+      .rgsync-hub-result {
+        margin: 8px 0 0; padding: 8px 10px; border-radius: 10px;
+        font-size: 12px; font-weight: 700; line-height: 1.45; position: relative; z-index: 2;
+      }
+      .rgsync-hub-result.is-ok { background: rgba(16,185,129,0.14); color: #A7F3D0; }
+      .rgsync-hub-result.is-warn { background: rgba(251,191,36,0.14); color: #FDE68A; }
       .rgsync-inline-link {
         display: inline-block;
         margin-left: 6px;
@@ -1902,6 +1915,9 @@ ${trkptsXml}
 
           <h3 class="rgsync-samsung-title">내 러닝 기록 가져오기</h3>
           <p class="rgsync-samsung-desc">${escapeHtml(lastText)}</p>
+          ${syncState && syncState.lastResult && syncState.lastResult.text ? `
+            <p class="rgsync-hub-result ${syncState.lastResult.ok ? 'is-ok' : 'is-warn'}">${escapeHtml(syncState.lastResult.text)}</p>
+          ` : ''}
 
           <p class="rgsync-hub-label">기록을 쓰는 앱</p>
           <div class="rgsync-chip-row rgsync-hub-chips">
@@ -1919,8 +1935,8 @@ ${trkptsXml}
               ${isSyncing
                 ? '⏳ 기록 불러오는 중...'
                 : native
-                  ? (permGranted ? `⚡ ${escapeHtml(meta.name)} 최신 러닝 가져오기` : '🔓 권한 허용하고 연결하기')
-                  : `⚡ ${escapeHtml(meta.name)} 동기화 미리보기`}
+                  ? (permGranted ? '⚡ 최근 30일 러닝 기록 가져오기' : '🔓 권한 허용하고 연결하기')
+                  : '📱 앱에서 기록 가져오기'}
             </button>
             <div class="rgsync-samsung-sub-row">
               ${native ? `
