@@ -3421,7 +3421,7 @@
         ? `📍 내 위치 위성 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'real'
         ? `📡 GPS 실측 (${w.gpsTrack.length}pt)`
-        : `🗺️ 샘플 코스`;
+        : `⚠️ 실제 GPS 경로 없음 · 예시 코스 (GPX 올리기 또는 내 위치로 바꿔 주세요)`;
 
     return `
       <div class="rg-sns-panel">

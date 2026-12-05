@@ -531,13 +531,31 @@
     const syncState = ensureSyncState();
     const existing = new Set((RG.state.workouts || []).map((w) => w && w.id));
     const fresh = [];
+    let updated = 0;
     rawList.forEach((raw) => {
-      if (!raw || existing.has(raw.id)) return;
+      if (!raw) return;
+      // 헬스 커넥트 기록은 다시 가져올 때 최신 계산값으로 덮어쓴다 (신발·메모는 유지)
+      if (existing.has(raw.id) && String(raw.id || '').indexOf('hc_') === 0) {
+        const idx = RG.state.workouts.findIndex((w) => w && w.id === raw.id);
+        if (idx >= 0) {
+          const prev = RG.state.workouts[idx];
+          const next = normalizeWorkout(raw);
+          if (prev.shoeId) next.shoeId = prev.shoeId;
+          if (prev.memo) next.memo = prev.memo;
+          RG.state.workouts[idx] = next;
+          updated += 1;
+        }
+        return;
+      }
+      if (existing.has(raw.id)) return;
       const w = normalizeWorkout(raw);
       existing.add(w.id);
       fresh.push(w);
     });
-    if (!fresh.length) return 0;
+    if (!fresh.length) {
+      if (updated && typeof RG.save === 'function') RG.save(true);
+      return 0;
+    }
     const key = (w) => `${w.date || ''} ${w.startTime || ''}`;
     RG.state.workouts = fresh.concat(RG.state.workouts || []).sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
     const newest = fresh.slice().sort((a, b) => (key(a) < key(b) ? 1 : -1))[0];
@@ -1104,7 +1122,7 @@ ${trkptsXml}
         const added = commitSyncedWorkoutsBatch(list);
         const msg = added > 0
           ? `⚡ 최근 30일 러닝 ${list.length}건 중 새 기록 ${added}건을 가져왔어요!`
-          : `✅ 최근 30일 러닝 ${list.length}건이 이미 모두 반영되어 있어요.`;
+          : `✅ 최근 30일 러닝 ${list.length}건을 최신 값으로 다시 맞췄어요.`;
         setSyncResult(true, msg);
         if (RG && RG.toast) RG.toast(msg);
         if (RG && typeof RG.renderAll === 'function') RG.renderAll();

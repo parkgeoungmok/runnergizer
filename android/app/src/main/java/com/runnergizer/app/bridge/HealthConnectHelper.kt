@@ -14,6 +14,8 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import org.json.JSONArray
@@ -277,9 +279,14 @@ class HealthConnectHelper(private val context: Context) {
                 }.toString()
             }
 
+            // 선택한 앱(예: 삼성헬스)의 기록이 있으면 그 앱 기록만 가져온다 (다른 앱 중복·자동감지 기록 제외)
+            val preferredPkg = PARTNER_PACKAGES[preferredPlatform]
+            val fromPreferred = runningSessions.filter { it.metadata.dataOrigin.packageName == preferredPkg }
+            val targetSessions = if (fromPreferred.isNotEmpty()) fromPreferred else runningSessions
+
             // 최근 30일 러닝을 모두 변환 (최대 40건)
             val workouts = JSONArray()
-            for (session in runningSessions.take(40)) {
+            for (session in targetSessions.take(40)) {
                 try {
                     workouts.put(buildWorkoutJsonFromSession(client, session, preferredPlatform))
                 } catch (_: Exception) {
@@ -317,11 +324,34 @@ class HealthConnectHelper(private val context: Context) {
         preferredPlatform: String
     ): JSONObject {
         val range = TimeRangeFilter.between(session.startTime, session.endTime)
-        val durationSec = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
+        // 같은 앱(세션을 기록한 앱)의 데이터만 읽는다: 폰 걸음 거리 등 다른 데이터가 합산되지 않도록
+        val origins = setOf(DataOrigin(session.metadata.dataOrigin.packageName))
+        val elapsedSec = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
+
+        // 0. 집계 API (중복 제거된 합계 + 일시정지를 뺀 실제 운동 시간)
+        val agg = try {
+            client.aggregate(
+                AggregateRequest(
+                    metrics = setOf(
+                        DistanceRecord.DISTANCE_TOTAL,
+                        ExerciseSessionRecord.EXERCISE_DURATION_TOTAL,
+                        HeartRateRecord.BPM_AVG,
+                        HeartRateRecord.BPM_MAX,
+                        TotalCaloriesBurnedRecord.ENERGY_TOTAL
+                    ),
+                    timeRangeFilter = range,
+                    dataOriginFilter = origins
+                )
+            )
+        } catch (_: Exception) {
+            null
+        }
+        val activeSec = agg?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: 0L
+        val durationSec = if (activeSec in 60L..elapsedSec) activeSec else elapsedSec
 
         // 1. 거리 (DistanceRecord)
-        val distanceMeters = try {
-            client.readRecords(ReadRecordsRequest(DistanceRecord::class, range))
+        val distanceMeters = agg?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters ?: try {
+            client.readRecords(ReadRecordsRequest(DistanceRecord::class, range, dataOriginFilter = origins))
                 .records.sumOf { it.distance.inMeters }
         } catch (_: Exception) {
             0.0
@@ -329,13 +359,14 @@ class HealthConnectHelper(private val context: Context) {
 
         // 2. 심박수 (HeartRateRecord)
         val hrSamples = try {
-            client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range))
+            client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, dataOriginFilter = origins))
                 .records.flatMap { it.samples }
                 .sortedBy { it.time }
         } catch (_: Exception) {
             emptyList()
         }
-        val avgHr = if (hrSamples.isNotEmpty()) {
+        val aggAvgHr = agg?.get(HeartRateRecord.BPM_AVG)?.toInt()
+        val avgHr = if (aggAvgHr != null && aggAvgHr > 40) aggAvgHr else if (hrSamples.isNotEmpty()) {
             hrSamples.map { it.beatsPerMinute }.average().roundToInt()
         } else {
             152
@@ -348,7 +379,7 @@ class HealthConnectHelper(private val context: Context) {
 
         // 3. 케이던스 (StepsCadenceRecord)
         val cadSamples = try {
-            client.readRecords(ReadRecordsRequest(StepsCadenceRecord::class, range))
+            client.readRecords(ReadRecordsRequest(StepsCadenceRecord::class, range, dataOriginFilter = origins))
                 .records.flatMap { it.samples }
                 .map { it.rate }
                 .filter { it > 40.0 && it < 240.0 }
@@ -359,8 +390,8 @@ class HealthConnectHelper(private val context: Context) {
         val cadence = (if (rawCad < 120.0) rawCad * 2.0 else rawCad).roundToInt()
 
         // 4. 소모 칼로리 (TotalCaloriesBurnedRecord)
-        val kcal = try {
-            client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range))
+        val kcal = agg?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories ?: try {
+            client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, dataOriginFilter = origins))
                 .records.sumOf { it.energy.inKilocalories }
         } catch (_: Exception) {
             0.0
@@ -368,7 +399,7 @@ class HealthConnectHelper(private val context: Context) {
 
         // 5. 획득 고도 (ElevationGainedRecord)
         var elevationGain = try {
-            client.readRecords(ReadRecordsRequest(ElevationGainedRecord::class, range))
+            client.readRecords(ReadRecordsRequest(ElevationGainedRecord::class, range, dataOriginFilter = origins))
                 .records.sumOf { it.elevation.inMeters }
         } catch (_: Exception) {
             0.0
