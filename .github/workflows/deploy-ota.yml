@@ -1,0 +1,85 @@
+name: Deploy Automatic OTA Web Bundle (RUNNERGIZER)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'www/**'
+      - '.github/workflows/deploy-ota.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-ota"
+  cancel-in-progress: false
+
+jobs:
+  build_and_deploy_ota:
+    name: Package & Publish OTA Bundle to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        # GitHub Pages (GitHub Actions source) 활성화 후 자동 배포
+        uses: actions/configure-pages@v5
+
+      - name: Package www/ into ota-bundle.zip & Generate ota-manifest.json
+        run: |
+          mkdir -p _site
+          # Copy live web preview as well (so GitHub Pages also serves the web app!)
+          cp -r www/. _site/
+          touch _site/.nojekyll
+
+          # Compute deterministic www contentHash
+          CONTENT_HASH=$(cd www && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print $1}')
+
+          # Create ota-bundle.zip containing www contents at archive root
+          (cd www && zip -r -9 -q ../_site/ota-bundle.zip .)
+
+          BUNDLE_SHA256=$(sha256sum _site/ota-bundle.zip | awk '{print $1}')
+          VERSION_CODE=$((210 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="2.1.${GITHUB_RUN_NUMBER}"
+          RELEASED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          cat <<EOF > _site/ota-manifest.json
+          {
+            "version": "${VERSION_NAME}",
+            "versionCode": ${VERSION_CODE},
+            "bundleUrl": "ota-bundle.zip",
+            "sha256": "${BUNDLE_SHA256}",
+            "contentHash": "${CONTENT_HASH}",
+            "releasedAt": "${RELEASED_AT}",
+            "notes": "최신 화면·대회·신발·AI코치 자동 업데이트"
+          }
+          EOF
+
+          cat _site/ota-manifest.json
+          ls -lh _site/ota-bundle.zip _site/ota-manifest.json
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy OTA Bundle to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Write OTA Deployment Summary
+        run: |
+          {
+            echo "## ⚡ 러너자이져 자동 OTA 번들 배포 완료"
+            echo "- **배포 URL:** \`${{ steps.deployment.outputs.page_url }}ota-manifest.json\`"
+            echo "- **버전:** \`v2.1.${GITHUB_RUN_NUMBER}\` (versionCode: \`$((210 + GITHUB_RUN_NUMBER))\`)"
+            echo "- 스마트폰에서 러너자이져 앱을 켜면 백그라운드에서 자동으로 최신 화면이 적용됩니다!"
+          } >> "$GITHUB_STEP_SUMMARY"
