@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- HTTPS 전용 보안 통신 강제 (평문 HTTP 차단으로 Play Protect 보안 경고 최소화)
+         Esri 위성지도(server.arcgisonline.com), CartoDB(basemaps.cartocdn.com),
+         GitHub Pages 자동 OTA(github.io) 모두 표준 HTTPS로 정상 허용됩니다. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

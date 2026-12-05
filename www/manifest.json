@@ -1,0 +1,26 @@
+{
+  "name": "RUNNERGIZER — 러너자이져",
+  "short_name": "러너자이져",
+  "description": "지치지 않는 러너를 위한 AI 러닝 코치 · 실시간 동기화 · 위성 코스 SNS 스튜디오",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F17",
+  "theme_color": "#FC4C02",
+  "lang": "ko-KR",
+  "categories": ["fitness", "health", "sports"],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

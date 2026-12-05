@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Runnergizer" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/rg_orange</item>
+        <item name="colorPrimaryVariant">@color/rg_orange_dark</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/rg_gold</item>
+        <item name="android:windowBackground">@color/rg_bg</item>
+        <item name="android:statusBarColor">@color/rg_bg</item>
+        <item name="android:navigationBarColor">@color/rg_bg</item>
+    </style>
+</resources>

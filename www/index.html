@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#FC4C02">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>RUNNERGIZER — 지치지 않는 AI 러닝 코치</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="assets/icons/icon-512.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+
+  <!-- ========================================================================
+       1. SPLASH SCREEN (초기 로딩 — 마스코트 + 에너지 링 + 0→100% 배터리 충전)
+       ======================================================================== -->
+  <section id="screen-splash" aria-label="러너자이져 로딩 화면">
+    <div class="rg-splash-glow-1"></div>
+    <div class="rg-splash-glow-2"></div>
+
+    <div class="rg-splash-top">
+      <span class="rg-splash-pill">
+        <span class="rg-pulse-dot"></span>
+        POWERING UP ENGINE
+      </span>
+      <button type="button" id="btn-skip-splash" class="rg-skip-btn">
+        <span>건너뛰기</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FF6E30" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+
+    <div class="rg-splash-center">
+      <div class="rg-splash-stage">
+        <!-- Running Mascot + Energy Rings + Lightning Arcs -->
+        <div class="rg-splash-mascot-wrap">
+          <div class="rg-energy-ring"></div>
+          <div class="rg-energy-ring ring-2"></div>
+          <div class="rg-energy-ring ring-3"></div>
+          <img src="assets/mascots/run.webp" alt="러너자이져 달리는 마스코트" class="rg-mascot-runner">
+          <svg class="rg-bolt-arc" viewBox="0 0 140 180" fill="none" aria-hidden="true">
+            <path d="M16 82 L4 68 L15 64 L6 46 L25 58 L15 64 Z" fill="#FDE047" stroke="#FC4C02" stroke-width="1.4"/>
+            <path d="M108 76 L130 62 L123 82 L149 72 L126 96 L132 82 Z" fill="#FACC15" stroke="#FC4C02" stroke-width="1.4"/>
+            <path d="M102 98 C122 90, 134 104, 152 92" stroke="#FF7A40" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
+            <path d="M106 64 C124 54, 136 66, 152 56" stroke="#FDE047" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- Charging Battery -->
+        <div class="rg-splash-battery-col">
+          <div id="splash-battery-cap" class="rg-battery-cap"></div>
+          <div class="rg-battery-shell">
+            <div class="rg-battery-ticks" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div id="splash-battery-fill" class="rg-battery-fill"></div>
+            <div class="rg-battery-pct">
+              <span id="splash-pct" class="rg-battery-pct-num">0%</span>
+              <span class="rg-battery-pct-label">ENERGY</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rg-splash-brand">
+        <h1 class="rg-splash-title">RUNNERGIZER</h1>
+        <div class="rg-splash-slogan">RUNNERGIZER - RUNNERS NEVER TIRE</div>
+        <p id="splash-sub" class="rg-splash-sub">지치지 않는 러너의 에너지를 충전하고 있어요</p>
+      </div>
+    </div>
+
+    <div class="rg-splash-bottom">
+      <div class="rg-splash-bar-track">
+        <div id="splash-bar" class="rg-splash-bar-fill"></div>
+      </div>
+      <div class="rg-splash-meta">
+        <span>AI MARATHON COACHING SYSTEM</span>
+        <span id="splash-meta-pct" class="rg-splash-meta-pct">0%</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       2. WELCOME SCREEN (첫 페이지 — 마스코트 + 오렌지 배터리 카드 + 시작하기)
+       ======================================================================== -->
+  <section id="screen-welcome" class="rg-hidden" aria-label="러너자이져 웰컴 화면">
+    <div class="rg-welcome-frame">
+      <div class="rg-welcome-top">
+        <span class="rg-welcome-chip">
+          <span class="rg-pulse-dot"></span>
+          RUNNER'S AI ADVISOR
+        </span>
+        <div class="rg-mini-battery">
+          <span class="rg-mini-battery-icon"><i></i></span>
+          <span>100%</span>
+        </div>
+      </div>
+
+      <div class="rg-welcome-hero">
+        <div class="rg-welcome-visual">
+          <img src="assets/mascots/welcome.webp" alt="러너자이져 마스코트" class="rg-welcome-mascot">
+          <div class="rg-welcome-battery-wrap">
+            <div class="rg-welcome-battery-cap"></div>
+            <div class="rg-welcome-battery-body">
+              <div class="rg-welcome-battery-inner">
+                <div class="rg-welcome-zap" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </div>
+                <div class="rg-welcome-battery-copy">
+                  <span class="rg-welcome-battery-eyebrow">UNSTOPPABLE</span>
+                  <div class="rg-welcome-battery-main">RUN<br>WITHOUT<br>LIMITS</div>
+                </div>
+                <div class="rg-welcome-battery-foot">
+                  <span style="width:6px;height:6px;border-radius:50%;background:#FFFFFF;"></span>
+                  <span>INFINITE POWER</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="rg-welcome-title">RUNNERGIZER</h1>
+        <p class="rg-welcome-formula">RUNNER × ENERGIZER</p>
+
+        <div class="rg-welcome-quote">
+          “지치지 않고 끊임없이 목표를 위해 달려나간다”
+        </div>
+
+        <div class="rg-welcome-pillars">
+          <div class="rg-welcome-pillar"><b>01</b><span>실시간연동</span></div>
+          <div class="rg-welcome-pillar"><b>02</b><span>AI 코치</span></div>
+          <div class="rg-welcome-pillar"><b>03</b><span>주간플랜</span></div>
+          <div class="rg-welcome-pillar"><b>04</b><span>위성SNS</span></div>
+        </div>
+      </div>
+
+      <div class="rg-welcome-cta-wrap">
+        <button type="button" id="btn-enter-app" class="rg-welcome-cta">
+          <span>시작하기</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+        <p class="rg-welcome-hint">갤럭시 · 아이폰 · 가민 · 스트라바 기록을 한 번에</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       3. MAIN APP SHELL (상단 미니멀 헤더 + 5개 탭 뷰 + 고정 하단 탭 바)
+       ======================================================================== -->
+  <div id="app-shell" class="rg-hidden">
+
+    <!-- Sticky Header -->
+    <header class="rg-header">
+      <button type="button" id="rg-brand-home" class="rg-brand-btn" aria-label="러너자이져 홈">
+        <span class="rg-brand-mark" aria-hidden="true">
+          <span class="rg-brand-bat">
+            <span class="rg-brand-bat-core">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="#FFFFFF"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
+          </span>
+          <span class="rg-brand-bat-tip"></span>
+        </span>
+        <span class="rg-brand-text">RUNNERGIZER</span>
+      </button>
+
+      <div class="rg-header-actions">
+        <button type="button" id="rg-header-dday-btn" class="rg-dday-pill" title="목표 대회 보기">
+          <span>🎯</span>
+          <span id="rg-header-dday">D-86</span>
+        </button>
+        <button type="button" id="rg-profile-btn" class="rg-avatar-btn" title="프로필 설정" aria-label="프로필 설정">
+          <img src="assets/mascots/profile.webp" alt="프로필">
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Tab Views -->
+    <main class="rg-main">
+
+      <!-- TAB 1: HOME (홈) -->
+      <section id="view-home" class="rg-view is-active" aria-label="홈">
+        <!-- Core Shell Home Hero Card -->
+        <div class="rg-home-hero">
+          <div class="rg-home-hero-top">
+            <div>
+              <div class="rg-hero-eyebrow">
+                <span>⚡</span>
+                <span>RUNNERS NEVER TIRE</span>
+              </div>
+              <h2 id="rg-hero-nick" class="rg-hero-greeting">러너자이져님, 오늘도 달려볼까요?</h2>
+            </div>
+            <img src="assets/mascots/run.webp" alt="러너자이져 마스코트" class="rg-hero-mascot">
+          </div>
+
+          <div class="rg-hero-stats">
+            <div>
+              <span class="rg-hero-stat-label">이번 주 거리</span>
+              <span id="rg-hero-week-km" class="rg-hero-stat-val accent">32.4<span class="rg-hero-stat-unit">km</span></span>
+            </div>
+            <div>
+              <span class="rg-hero-stat-label">최근 페이스</span>
+              <span id="rg-hero-last-pace" class="rg-hero-stat-val">5:06</span>
+            </div>
+            <div>
+              <span class="rg-hero-stat-label">누적 기록</span>
+              <span id="rg-hero-run-count" class="rg-hero-stat-val">3<span class="rg-hero-stat-unit">회</span></span>
+            </div>
+          </div>
+
+          <div id="rg-hero-goal-bar" class="rg-hero-goal-bar" role="button" tabindex="0">
+            <span id="rg-hero-goal-name" class="rg-hero-goal-name">🎯 2027 대구국제마라톤 · 3:45:00</span>
+            <span id="rg-hero-goal-dday" class="rg-hero-goal-tag">D-86</span>
+          </div>
+        </div>
+
+        <!-- Home Module Slots -->
+        <div id="slot-home-sync"></div>
+        <div id="slot-home-today-plan"></div>
+        <div id="slot-home-ai-coach"></div>
+      </section>
+
+      <!-- TAB 2: PLAN & RACES (플랜·대회) -->
+      <section id="view-plan" class="rg-view" aria-label="플랜과 대회">
+        <div class="rg-seg-bar" role="tablist">
+          <button type="button" class="rg-seg-btn is-active" data-sub-group="plan" data-subtab="weekly" role="tab">
+            <span>📅</span><span>주간 플랜</span>
+          </button>
+          <button type="button" class="rg-seg-btn" data-sub-group="plan" data-subtab="races" role="tab">
+            <span>🏆</span><span>대회 일정</span>
+          </button>
+        </div>
+
+        <div id="slot-plan-weekly" class="rg-subslot is-active" data-slot-group="plan" data-subslot="weekly"></div>
+        <div id="slot-plan-races" class="rg-subslot" data-slot-group="plan" data-subslot="races"></div>
+      </section>
+
+      <!-- TAB 3: AI COACH (AI코치) -->
+      <section id="view-coach" class="rg-view" aria-label="AI 코치">
+        <div id="slot-coach-main"></div>
+      </section>
+
+      <!-- TAB 4: SNS STUDIO (SNS) -->
+      <section id="view-sns" class="rg-view" aria-label="SNS 스튜디오">
+        <div id="slot-sns-main"></div>
+      </section>
+
+      <!-- TAB 5: GEAR & MORE (신발·더보기) -->
+      <section id="view-gear" class="rg-view" aria-label="신발과 기기연동">
+        <div class="rg-seg-bar" role="tablist">
+          <button type="button" class="rg-seg-btn is-active" data-sub-group="gear" data-subtab="shoes" role="tab">
+            <span>👟</span><span>신발장</span>
+          </button>
+          <button type="button" class="rg-seg-btn" data-sub-group="gear" data-subtab="sync" role="tab">
+            <span>🔄</span><span>기기연동</span>
+          </button>
+        </div>
+
+        <div id="slot-gear-shoes" class="rg-subslot is-active" data-slot-group="gear" data-subslot="shoes"></div>
+        <div id="slot-gear-sync" class="rg-subslot" data-slot-group="gear" data-subslot="sync"></div>
+      </section>
+
+    </main>
+
+    <!-- Fixed 5-Tab Bottom Navigation -->
+    <nav class="rg-bottom-nav" role="tablist" aria-label="메인 메뉴">
+      <button type="button" class="rg-nav-item is-active" data-tab="home" role="tab" aria-selected="true">
+        <span class="rg-nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+        </span>
+        <span>홈</span>
+      </button>
+
+      <button type="button" class="rg-nav-item" data-tab="plan" role="tab" aria-selected="false">
+        <span class="rg-nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+        </span>
+        <span>플랜·대회</span>
+      </button>
+
+      <button type="button" class="rg-nav-item" data-tab="coach" role="tab" aria-selected="false">
+        <span class="rg-nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </span>
+        <span>AI코치</span>
+      </button>
+
+      <button type="button" class="rg-nav-item" data-tab="sns" role="tab" aria-selected="false">
+        <span class="rg-nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="4"/><circle cx="12" cy="12" r="3.5"/><path d="M17.5 8h.01"/></svg>
+        </span>
+        <span>SNS</span>
+      </button>
+
+      <button type="button" class="rg-nav-item" data-tab="gear" role="tab" aria-selected="false">
+        <span class="rg-nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16c0 2 1.5 3 4 3h11.5c1.7 0 2.5-.8 2.5-2.2 0-1.3-.9-2.2-2.4-2.5L15 13.5 11.5 9l-2 1.8c-1.1 1-2.6 1-3.7 0L4.5 9.6 3 16Z"/><path d="M13 11.5 15 9.5"/></svg>
+        </span>
+        <span>신발·더보기</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- Global Modal Root & Toast -->
+  <div id="rg-modal-root" aria-live="polite"></div>
+  <div id="rg-toast" role="status" aria-live="polite">
+    <span class="rg-toast-dot"></span>
+    <span class="rg-toast-text"></span>
+  </div>
+
+  <!-- Core & Feature Module Scripts (exact load order) -->
+  <script src="js/core.js"></script>
+  <script src="js/modules/sync-engine.js"></script>
+  <script src="js/modules/ai-coach.js"></script>
+  <script src="js/modules/races-db.js"></script>
+  <script src="js/modules/shoe-mileage.js"></script>
+  <script src="js/modules/weekly-plan.js"></script>
+  <script src="js/modules/sns-studio.js"></script>
+</body>
+</html>

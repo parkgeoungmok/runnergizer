@@ -1,0 +1,27 @@
+# Secrets & Environment
+.env
+.env.*
+*.keystore
+*.jks
+local.properties
+
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.apk
+*.aab
+
+# iOS / Xcode
+ios/DerivedData/
+*.xcworkspace/xcuserdata/
+
+# Node / Web
+node_modules/
+dist/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log

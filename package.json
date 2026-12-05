@@ -1,0 +1,32 @@
+{
+  "name": "runnergizer",
+  "version": "2.1.0",
+  "description": "러너자이져 (RUNNERGIZER) — 지치지 않는 러너를 위한 AI 러닝 코치, 전국 마라톤 대회, 신발 마일리지, SNS 위성 코스 릴스 앱",
+  "private": true,
+  "scripts": {
+    "dev": "python -m http.server 8080 --directory www",
+    "cap:sync": "npx cap sync",
+    "cap:android": "npx cap open android",
+    "cap:ios": "npx cap open ios",
+    "android:debug": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  },
+  "keywords": [
+    "running",
+    "marathon",
+    "runnergizer",
+    "health-connect",
+    "healthkit",
+    "capacitor",
+    "android",
+    "ios"
+  ],
+  "license": "MIT"
+}

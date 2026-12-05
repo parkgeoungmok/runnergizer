@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ko</string>
+    <key>CFBundleDisplayName</key>
+    <string>러너자이져</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.runnergizer.app</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Runnergizer</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>2.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>2</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <key>UIStatusBarStyle</key>
+    <string>UIStatusBarStyleLightContent</string>
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <true/>
+
+    <!-- Apple HealthKit 러닝 기록 읽기/동기화 권한 문구 -->
+    <key>NSHealthShareUsageDescription</key>
+    <string>러너자이져가 Apple 건강에서 러닝 거리, 페이스, 심박수, GPS 코스 기록을 불러와 AI 코치 분석과 신발 마일리지 관리를 제공합니다.</string>
+    <key>NSHealthUpdateUsageDescription</key>
+    <string>러너자이져에서 기록한 러닝 운동을 Apple 건강과 동기화하기 위해 사용합니다.</string>
+
+    <!-- SNS 사진 오버레이 카드 & 릴스 저장 권한 문구 -->
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>SNS 공유 카드의 배경으로 사용할 러닝 사진을 선택하기 위해 사진 보관함 접근 권한이 필요합니다.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>완성된 러너자이져 SNS 공유 카드와 위성 코스 동영상을 앨범에 저장하기 위해 필요합니다.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>러닝 직후 인증샷을 촬영해 SNS 공유 카드에 합성하기 위해 카메라 권한이 필요합니다.</string>
+
+    <!-- 러닝 코스 위치 권한 -->
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>현재 위치 기반 러닝 코스 표시와 날씨 확인을 위해 위치 권한이 사용됩니다.</string>
+
+    <!-- 파트너 러닝 앱 호출 허용 스킴 -->
+    <key>LSApplicationQueriesSchemes</key>
+    <array>
+        <string>x-apple-health</string>
+        <string>strava</string>
+        <string>nikerunclub</string>
+        <string>gcm</string>
+    </array>
+
+    <key>UIRequiredDeviceCapabilities</key>
+    <array>
+        <string>healthkit</string>
+    </array>
+
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+</dict>
+</plist>
